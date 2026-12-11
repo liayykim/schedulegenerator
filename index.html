@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schedule generator</title>
+<meta name="claude:search" content="A high school master schedule builder. Enter courses, teachers with their classrooms, classes that travel together and student course requests, then generate a master schedule plus teacher, class, subject and student schedules that satisfy as many requests and rules as possible. Shows a weekly period grid, class rosters and a list of unresolved conflicts, like a school timetabling or course scheduling program.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#d9d9d9,#333);--soft:light-dark(#f2f2f2,#1b1b1b);--red:#e4002b;--redsoft:light-dark(#fde6ea,#3a0d16);--ok:light-dark(#0b6b3a,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);font-weight:700;cursor:pointer;border-radius:0}
+button:hover{background:var(--soft)}button.go{background:var(--red);border-color:var(--red);color:#fff}button.go:hover{filter:brightness(1.08)}
+input,select,textarea{font-size:16px;border:1px solid var(--line);background:var(--bg);padding:8px 10px;border-radius:0}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.help{color:var(--mute);max-width:70ch}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{border-top:10px solid var(--ink);padding:28px 0 0}
+header h1{font-size:clamp(34px,6vw,52px)}
+header .lede{font-size:18px;max-width:62ch;margin:12px 0 22px}
+nav{display:flex;flex-wrap:wrap;border-top:2px solid var(--ink);border-bottom:2px solid var(--ink)}
+nav a{display:flex;align-items:center;gap:8px;min-height:48px;padding:0 16px;color:inherit;text-decoration:none;font-weight:700;border-right:1px solid var(--line)}
+nav a b{font-size:22px;font-stretch:112%;color:var(--mute)}
+nav a[aria-current]{background:var(--ink);color:var(--bg)}nav a[aria-current] b{color:var(--red)}
+nav a.gen{margin-left:auto;background:var(--red);color:#fff;border:0}nav a.gen b{color:#fff}
+</style>
+<header>
+ <div class="wrap">
+  <h1>Schedule generator</h1>
+  <p class="lede">Treat scheduling like a logic puzzle. Enter the rules: courses, teachers, rooms and what each student needs. The generator tries thousands of arrangements, keeps the one that places the most requests, and lists anything it couldn't solve.</p>
+ </div>
+ <nav class="wrap" id="nav" aria-label="Steps"></nav>
+</header>
+
+<style>
+main{padding:28px 0 60px}
+.view{display:none}.view.on{display:block}
+.view>h2{font-size:clamp(28px,4vw,40px);margin-bottom:8px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:16px 0}
+.bar .n{color:var(--mute);font-size:14px}
+.note{font-size:14px;color:var(--mute);border-left:4px solid var(--red);padding:4px 12px;margin:14px 0;max-width:80ch}
+table{border-collapse:collapse}
+.ed th{font-size:13px;text-align:left;padding:6px 6px;border-bottom:2px solid var(--ink);vertical-align:bottom;font-weight:700}
+.ed td{padding:2px 3px;border-bottom:1px solid var(--line)}
+.ed input{padding:6px 7px;border-color:transparent;background:transparent}
+.ed input:hover{border-color:var(--line)}.ed input:focus{border-color:var(--ink);background:var(--bg)}
+.x{min-height:36px;padding:0 10px;border:0;font-size:20px;color:var(--mute)}
+details{margin-top:18px;border:1px solid var(--line);padding:0 16px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+details textarea{width:100%;min-height:140px;font-family:ui-monospace,Menlo,monospace;font-size:14px;margin-bottom:10px}
+details .bar{margin-top:0}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:18px 28px;margin:22px 0;max-width:960px}
+.fields label{display:grid;gap:4px;font-weight:700}
+.fields small{font-weight:400;color:var(--mute);font-size:14px}
+.sh{font-size:26px;margin-top:34px}
+.bells{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px;max-width:760px}
+.bells h4{margin:0 0 8px;font-size:17px;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.bells ol{list-style:none;margin:0;padding:0}
+.bells li{display:grid;grid-template-columns:5.5em 1fr;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px}
+.bells li.mid{color:var(--mute)}.bells li.mid span:last-child{font-weight:700;color:var(--red)}
+.bells li time{font-variant-numeric:tabular-nums}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:0;border-top:2px solid var(--ink);margin-top:26px}
+.cards div{padding:16px 18px 18px 0;border-bottom:1px solid var(--line)}
+.cards h3{font-size:18px;margin-bottom:6px}.cards p{margin:0;color:var(--mute);font-size:15px}
+</style>
+<main class="wrap">
+ <section class="view" id="v-setup">
+  <h2>Set up the school week</h2>
+  <p class="help">Start here, then fill in each step. Your entries stay in this browser on this device. Nothing is uploaded. Use <b>Save to file</b> to keep a backup or pass it to a colleague.</p>
+  <div class="bar">
+   <button id="bSample">Load sample school</button>
+   <button id="bSave">Save to file</button>
+   <label class="btnfile"><button type="button" id="bOpenBtn">Open file</button><input type="file" id="bOpen" accept=".json,application/json" hidden></label>
+   <button id="bClear">Start blank</button>
+   <span class="n" id="setupMsg" role="status"></span>
+  </div>
+  <div class="fields" id="fields"></div>
+  <h3 class="sh">Bell schedule</h3>
+  <p class="help">Used to show times on every schedule. Change any number and the times update below.</p>
+  <div class="fields" id="bellFields"></div>
+  <div class="bells" id="bellPrev"></div>
+  <div class="cards">
+   <div><h3>Courses</h3><p>Each course has a code, how many periods a week it meets and a class-size cap. Sections are worked out from how many students request it, unless you set them.</p></div>
+   <div><h3>Teachers</h3><p>List the course codes each teacher can teach, their weekly and daily limits, and any times they're unavailable.</p></div>
+   <div><h3>Students</h3><p>List every course each student needs. The generator treats each one as a must, and lists any it can't fit.</p></div>
+   <div><h3>Times</h3><p>Write unavailable times like <b>Tue3</b> (Tuesday period 3), <b>3</b> (period 3 every day) or <b>Fri</b> (all of Friday), separated by commas.</p></div>
+  </div>
+ </section>
+ <div id="tableViews"></div>
+
+<style>
+.prog{height:12px;background:var(--soft);margin:14px 0 6px;max-width:640px}.prog i{display:block;height:100%;width:0;background:var(--red)}
+.head{font-size:clamp(28px,4.4vw,44px);margin:6px 0 4px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));border-top:2px solid var(--ink);margin:18px 0 6px}
+.tiles div{padding:12px 16px 14px 0;border-bottom:1px solid var(--line)}
+.tiles b{display:block;font-size:40px;font-stretch:112%;font-weight:800;line-height:1.1}
+.tiles b.bad{color:var(--red)}.tiles span{font-size:14px;color:var(--mute)}
+.subnav{display:flex;flex-wrap:wrap;gap:0;margin:24px 0 16px;border-bottom:2px solid var(--ink)}
+.subnav button{border:0;border-bottom:4px solid transparent;margin-bottom:-2px}
+.subnav button[aria-pressed=true]{border-bottom-color:var(--red)}
+.grid{width:100%;table-layout:fixed;min-width:640px}
+.grid th,.grid td{border:1px solid var(--line);padding:4px;vertical-align:top;text-align:left}
+.grid thead th{background:var(--ink);color:var(--bg);font-size:14px;padding:6px 8px}
+.grid tbody th{width:96px;font-size:14px;background:var(--soft)}
+.grid tbody th small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.grid tr.mid th,.grid tr.mid td{background:var(--soft);font-size:13px;color:var(--mute);padding:3px 8px}
+.grid td.no{background:repeating-linear-gradient(135deg,transparent 0 6px,var(--soft) 6px 12px)}
+.chip{display:block;border-left:4px solid var(--ink);background:var(--soft);padding:3px 6px;margin:0 0 3px;font-size:13px;line-height:1.3}
+.chip b{font-size:14px}.chip.warn{border-left-color:var(--red)}
+.blk{color:var(--mute);font-size:13px}
+.two{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+.plist{max-height:640px;overflow:auto;border-top:2px solid var(--ink)}
+.plist button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);font-weight:400}
+.plist button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.flag{color:var(--red);font-weight:700;font-size:14px}
+.list th{text-align:left;font-size:13px;border-bottom:2px solid var(--ink);padding:6px 10px 6px 0}
+.list td{border-bottom:1px solid var(--line);padding:7px 10px 7px 0;font-size:15px}
+.issues h3{font-size:20px;margin:22px 0 8px}.issues li{margin:4px 0}
+.pd h3{font-size:26px;margin-bottom:4px}
+.pd .meta{color:var(--mute);margin-bottom:12px}
+.sh4{font-size:18px;margin:22px 0 8px}
+.miss{background:var(--redsoft);padding:10px 14px;margin:0 0 14px;font-size:15px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+ <section class="view" id="v-generate">
+  <h2>Generate schedules</h2>
+  <p class="help">The generator builds the master schedule (which section meets when, with which teacher and room), then fits every student into sections. It repeats this with different choices for the search time you set and keeps the best result. A longer search often places more requests.</p>
+  <div class="bar"><button class="go" id="bRun">Generate schedules</button><span class="n" id="runMsg" role="status"></span></div>
+  <div class="prog" id="prog" hidden><i></i></div>
+  <div id="results"></div>
+ </section>
+</main>
+
+<script>
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true});
+
+/* ---------- Solver (runs in a worker) ---------- */
+function solve(D,onP){
+ function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+ const S=D.settings, list=s=>String(s??'').split(/[,;\n]+/).map(x=>x.trim()).filter(Boolean), up=s=>String(s??'').trim().toUpperCase();
+ const days=list(S.days); if(!days.length) days.push('Day');
+ const ND=days.length, NP=Math.max(1,Math.min(15,parseInt(S.periods)||8)), NX=ND*NP;
+ const lunch=[], maxEl=0;
+ const nPer=days.map(()=>NP);for(const tok of list(S.short)){const m=tok.match(/^\s*([A-Za-z]+)\s*:?\s*(\d+)\s*$/);if(!m)continue;days.forEach((d,i)=>{if(d.toLowerCase().startsWith(m[1].toLowerCase()))nPer[i]=Math.max(0,Math.min(NP,parseInt(m[2])))})}
+ const closed=new Uint8Array(ND*NP);days.forEach((d,i)=>{for(let p=nPer[i];p<NP;p++)closed[i*NP+p]=1});
+ const maxRun=0, tLunch=false;
+ const minP=parseInt(S.minPeriods)||0, budget=Math.max(1,Math.min(300,+S.seconds||10));
+ const yes=v=>/^(y|yes|true|1|x)$/i.test(String(v??'').trim());
+ function cellsOf(str){const out=new Uint8Array(NX);for(const tok of list(str)){const m=tok.replace(/\s+/g,'').match(/^([A-Za-z]*)(\d*)$/);if(!m)continue;let dn=m[1].toLowerCase();const pn=m[2]?parseInt(m[2]):0;if(/^(p|per|period)$/.test(dn))dn='';let ds=[];if(dn){days.forEach((d,i)=>{if(d.toLowerCase().startsWith(dn))ds.push(i)});if(!ds.length)continue}else ds=days.map((_,i)=>i);for(const d of ds){if(pn){if(pn>=1&&pn<=NP)out[d*NP+pn-1]=1}else for(let p=0;p<NP;p++)out[d*NP+p]=1}}return out}
+ const issues=[], iss=(k,t)=>issues.push({k,t});
+ const C=[], cIdx=new Map();
+ for(const c of D.courses||[]){const code=up(c.code);if(!code)continue;if(cIdx.has(code)){iss('Data',`Course code ${code} is listed more than once. The first row is used.`);continue}
+  cIdx.set(code,C.length);C.push({code,name:String(c.name||''),f:Math.max(1,Math.min(2*ND,parseInt(c.freq)||ND)),size:Math.max(1,parseInt(c.size)||25),secs:parseInt(c.sections)||0,rtype:String(c.rtype||'').trim().toLowerCase(),fixed:list(c.fixed).map(x=>parseInt(String(x).replace(/\D/g,''))).filter(p=>p>=1&&p<=NP).map(p=>p-1),subject:String(c.subject||'').trim()})}
+ const nC=C.length;
+ const R=(D.rooms||[]).filter(r=>String(r.name||'').trim()).map(r=>({name:String(r.name).trim(),cap:parseInt(r.cap)||999,type:String(r.type||'').trim().toLowerCase()}));
+ const roomIdx=n=>{const k=String(n||'').trim();if(!k)return -1;let i=R.findIndex(r=>r.name.toLowerCase()===k.toLowerCase());if(i<0){R.push({name:k,cap:999,type:'',auto:true});i=R.length-1}return i};
+ const T=(D.teachers||[]).filter(t=>String(t.name||'').trim()).map(t=>({name:String(t.name).trim(),can:new Set(list(t.courses).map(up)),max:parseInt(t.max)||NX,maxDay:parseInt(t.maxDay)||NP,bl:cellsOf(t.blocked),room:roomIdx(t.room)}));
+ const mix=!/^(n|no|false|0)$/i.test(String(S.mix??'yes').trim());
+ const CL=new Map(),badCls=new Set();
+ for(const k of D.classes||[]){const nm=String(k.name||'').trim();if(!nm)continue;if(CL.has(nm.toLowerCase())){iss('Data',`Class ${nm} is listed more than once. The first row is used.`);continue}
+  const cs=[];for(const x of list(k.courses)){const u=up(x);if(!cIdx.has(u)){iss('Data',`Class ${nm} lists "${x}", which isn't in the Courses table.`);continue}const i=cIdx.get(u);if(!cs.includes(i))cs.push(i)}CL.set(nm.toLowerCase(),{name:nm,cs})}
+ const ST=[];
+ for(const s of D.students||[]){const name=String(s.name||s.id||'').trim();if(!name&&!s.required&&!s.electives)continue;
+  const look=codes=>{const o=[];for(const x of list(codes)){const k=up(x);if(!cIdx.has(k)){iss('Data',`${name||'A student'} requests "${x}", which isn't in the Courses table.`);continue}const i=cIdx.get(k);if(!o.includes(i))o.push(i)}return o};
+  const own=list(s.required),drop=look(own.filter(x=>x.startsWith('-')).map(x=>x.slice(1).trim()).join(',')),add=look(own.filter(x=>!x.startsWith('-')).join(','));
+  const lbl=String(s.cohort||'').trim(),K=lbl?CL.get(lbl.toLowerCase()):null;
+  if(lbl&&!K&&!badCls.has(lbl.toLowerCase())){badCls.add(lbl.toLowerCase());iss('Data',`Class "${lbl}" is used in the Students table but isn't in the Classes table.`)}
+  const via=K?K.cs.filter(c=>!drop.includes(c)):[],req=[...via,...add.filter(c=>!via.includes(c))],el=[];
+  ST.push({id:String(s.id||''),name:name||String(s.id),grade:String(s.grade||''),lbl,cls:K?K.name:'',via:new Set(via),req,el,bl:cellsOf(s.blocked)})}
+ const dem=new Float64Array(nC),co=new Float64Array(nC*nC),reqs=C.map(()=>[]),bd=C.map(()=>new Float64Array(NX));
+ ST.forEach((s,si)=>{const take=[...s.req.map(c=>[c,1]),...s.el.slice(0,maxEl).map(c=>[c,.6])];
+  for(const [c,w] of take){dem[c]+=1;for(let x=0;x<NX;x++)if(s.bl[x])bd[c][x]+=w;for(const [c2,w2] of take)if(c2!==c)co[c*nC+c2]+=w*w2}
+  for(const c of [...s.req,...s.el])reqs[c].push(si)});
+ const secs=[],nsec=new Int32Array(nC),es=new Float64Array(nC),secsOf=C.map(()=>[]);
+ C.forEach((c,i)=>{const by=new Map();let rem=0;
+  for(const si of reqs[i]){const st=ST[si];if(st.via.has(i))by.set(st.cls,(by.get(st.cls)||0)+1);else rem++}
+  let spare=0,num=0;const add=(g,res,e)=>{secsOf[i].push(secs.length);secs.push({c:i,num:++num,cohort:g,res,es:e})};
+  for(const [g,k] of [...by].sort()){const n=Math.ceil(k/c.size);if(n>1)iss('Classes',`Class ${g} has ${k} students taking ${c.code}, more than its max size of ${c.size}, so it was split into ${n} sections.`);
+   for(let j=0;j<n;j++){const share=Math.floor(k/n)+(j<k%n?1:0);spare+=c.size-share;add(g,share,share)}}
+  const ded=secsOf[i].length;let open=c.secs||(rem?Math.ceil(Math.max(0,rem-(mix?spare*.6:0))/c.size):0);
+  if(rem&&!open&&!ded)open=1;
+  for(let j=0;j<open;j++)add('',0,Math.min(c.size,Math.ceil(Math.max(1,rem)/open)));
+  if(!open&&rem)for(const k of secsOf[i])secs[k].es=Math.min(c.size,secs[k].es+Math.ceil(rem/ded));
+  nsec[i]=secsOf[i].length;es[i]=nsec[i]?secsOf[i].reduce((a,k)=>a+secs[k].es,0)/nsec[i]:0});
+ const kBl=new Map();ST.forEach(st=>{if(!st.cls)return;if(!kBl.has(st.cls))kBl.set(st.cls,new Float64Array(NX));const a=kBl.get(st.cls);for(let x=0;x<NX;x++)if(st.bl[x])a[x]++});
+ const qual=C.map(c=>T.map((t,i)=>t.can.has(c.code)?i:-1).filter(i=>i>=0));
+ C.forEach((c,i)=>{if(nsec[i]&&!qual[i].length)iss('Staffing',`No teacher is listed as able to teach ${c.code}, so its sections have no teacher.`)});
+ T.forEach(t=>{for(const k of t.can)if(!cIdx.has(k))iss('Data',`${t.name} can teach "${k}", which isn't in the Courses table.`)});
+ const roomC=C.map(c=>{if(!R.length)return[];let r=R.map((x,i)=>i).filter(i=>!R[i].auto).filter(i=>c.rtype?R[i].type===c.rtype:!R[i].type);if(!r.length){if(c.rtype)iss('Rooms',`No room has the type "${c.rtype}" needed by ${c.code}, so any room is used.`);r=R.map((x,i)=>i).filter(i=>!R[i].auto)}return r.sort((a,b)=>R[a].cap-R[b].cap)});
+ function combos(n,k){const out=[];const rec=(s,a)=>{if(a.length===k){out.push(a.slice());return}for(let i=s;i<n;i++){a.push(i);rec(i+1,a);a.pop()}};rec(0,[]);return out}
+ const pcache=new Map();
+ function pats(ci){const c=C[ci],key=c.f+'|'+c.fixed.join(',');if(pcache.has(key))return pcache.get(key);
+  const per=c.fixed.length?c.fixed:[...Array(NP).keys()],out=[];
+  if(c.f<=ND){const cb=combos(ND,c.f);for(const p of per)for(const d of cb)out.push(d.map(x=>x*NP+p))}
+  else{const cb=combos(ND,c.f-ND);for(const p of per)for(let q=0;q<NP;q++)if(q!==p)for(const d of cb)out.push([...days.map((_,x)=>x*NP+p),...d.map(x=>x*NP+q)])}
+  const ok=out.filter(p=>p.every(x=>!closed[x]));pcache.set(key,ok);return ok}
+ C.forEach((c,i)=>{if(nsec[i]&&!pats(i).length)iss('Data',`${c.code} meets ${c.f} times a week, which doesn't fit the days and periods available.`)});
+ const reqTot=ST.reduce((a,s)=>a+s.req.length,0),elTot=ST.reduce((a,s)=>a+Math.min(maxEl,s.el.length),0);
+ function lunchOk(occ,d){if(!lunch.length)return true;let can=false;for(const p of lunch){const v=occ[d*NP+p];if(v===0)return true;if(v!==2)can=true}return !can}
+ const dayCnt=p=>{const o=new Int32Array(ND);for(const x of p)o[(x/NP)|0]++;return o};
+ function tOk(ti,p,dc,tOcc,tLoad,tDay){const te=T[ti];if(tLoad[ti]+p.length>te.max)return false;for(const x of p)if(tOcc[ti][x]||te.bl[x])return false;
+  for(let d=0;d<ND;d++)if(dc[d]&&tDay[ti][d]+dc[d]>te.maxDay)return false;
+  let ok=true;if(maxRun||tLunch){for(const x of p)tOcc[ti][x]=1;
+   for(let d=0;d<ND&&ok;d++){if(!dc[d])continue;
+    if(maxRun){let run=0;for(let q=0;q<NP;q++){run=tOcc[ti][d*NP+q]?run+1:0;if(run>maxRun){ok=false;break}}}
+    if(ok&&tLunch&&lunch.length&&!lunch.some(q=>!tOcc[ti][d*NP+q]))ok=false}
+   for(const x of p)tOcc[ti][x]=0}
+  return ok}
+ function roomFor(c,p,rOcc,need){const rc=roomC[c];for(let pass=0;pass<2;pass++)for(const ri of rc){if(R[ri].auto)continue;if(pass===0&&R[ri].cap<need)continue;let ok=true;for(const x of p)if(rOcc[ri][x]){ok=false;break}if(ok)return ri}return -1}
+ function occupy(place,skip){const tOcc=T.map(()=>new Uint8Array(NX)),tLoad=new Int32Array(T.length),tDay=T.map(()=>new Int32Array(ND)),rOcc=R.map(()=>new Uint8Array(NX)),kOcc=new Map();
+  place.forEach((pl,i)=>{if(i===skip)return;if(pl.t>=0){tLoad[pl.t]+=pl.cells.length;for(const x of pl.cells){tOcc[pl.t][x]=1;tDay[pl.t][(x/NP)|0]++}}if(pl.r>=0)for(const x of pl.cells)rOcc[pl.r][x]=1;const g=secs[i].cohort;if(g){if(!kOcc.has(g))kOcc.set(g,new Uint8Array(NX));for(const x of pl.cells)kOcc.get(g)[x]=1}});
+  return{tOcc,tLoad,tDay,rOcc,kOcc}}
+ function mutate(B,rnd){const place=B.place.map(p=>({...p}));
+  const hot=[];B.res.forEach(r=>r.mR.forEach(c=>hot.push(...secsOf[c])));
+  const si=hot.length&&rnd()<.7?hot[(rnd()*hot.length)|0]:(rnd()*secs.length)|0;if(si===undefined||!place[si].cells.length)return null;
+  const c=secs[si].c,P=pats(c).slice(),O=occupy(place,si);
+  for(let i=0;i<40&&P.length;i++){const p=P.splice((rnd()*P.length)|0,1)[0];if(p===place[si].cells)continue;const dc=dayCnt(p);
+   const g=secs[si].cohort;if(g){const ko=O.kOcc.get(g);if(ko&&p.some(x=>ko[x]))continue}
+   const tF=ti=>tOk(ti,p,dc,O.tOcc,O.tLoad,O.tDay)&&!(T[ti].room>=0&&p.some(x=>O.rOcc[T[ti].room][x]));
+   let t=-1;if(qual[c].length){const cur=place[si].t;if(cur>=0&&tF(cur))t=cur;else{const q=qual[c].filter(tF);if(!q.length)continue;t=q[(rnd()*q.length)|0]}}
+   let r=-1;if(t>=0&&T[t].room>=0)r=T[t].room;else if(R.length){r=roomFor(c,p,O.rOcc,secs[si].es);if(r<0)continue}
+   place[si]={cells:p,t,r};return seat(place,B.unst,B.nor,rnd)}
+  return null}
+ function attempt(seed){
+  const rnd=rng(seed);
+  const tOcc=T.map(()=>new Uint8Array(NX)),tLoad=new Int32Array(T.length),tDay=T.map(()=>new Int32Array(ND)),rOcc=R.map(()=>new Uint8Array(NX));
+  const W=C.map((c,i)=>{const w=new Float64Array(NX),n=nsec[i]||1;for(let x=0;x<NX;x++)w[x]=bd[i][x]*2/n;return w}),seats=new Float64Array(NX);
+  const order=secs.map((s,i)=>[i,(qual[s.c].length||.5)*Math.sqrt(nsec[s.c])-C[s.c].f*.1-rnd()*1.5]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+  const place=secs.map(()=>({cells:[],t:-1,r:-1}));let unst=0,nor=0;const kOcc=new Map(),kO=g=>{if(!kOcc.has(g))kOcc.set(g,new Uint8Array(NX));return kOcc.get(g)};
+  for(const si of order){const s=secs[si],c=s.c,P=pats(c);if(!P.length)continue;
+   const kb=s.cohort?kBl.get(s.cohort):null;const sc=P.map(p=>{let v=rnd()*.4;for(const x of p)v+=W[c][x]+.03*seats[x]+(kb?60*kb[x]:0);return[v,p]}).sort((a,b)=>a[0]-b[0]);
+   let pick=null,noR=null,noT=null,noK=null;
+   for(const [,p] of sc){
+    if(s.cohort){const ko=kO(s.cohort);if(p.some(x=>ko[x])){if(!noK)noK={p,t:-1,r:-1};continue}}
+    let t=-1;if(qual[c].length){const dc=dayCnt(p);let bs=1e9;
+     for(const ti of qual[c]){const te=T[ti];if(!tOk(ti,p,dc,tOcc,tLoad,tDay))continue;if(te.room>=0&&p.some(x=>rOcc[te.room][x]))continue;
+      const v=tLoad[ti]/te.max+rnd()*.05;if(v<bs){bs=v;t=ti}}
+     if(t<0){if(!noT)noT={p,t:-1,r:-1};continue}}
+    let r=-1;if(t>=0&&T[t].room>=0)r=T[t].room;else if(R.length){r=roomFor(c,p,rOcc,s.es);
+     if(r<0){if(!noR)noR={p,t,r:-1};continue}}
+    pick={p,t,r};break}
+   pick=pick||noR||noT||noK;const p=pick.p;
+   if(s.cohort){const ko=kO(s.cohort);for(const x of p)ko[x]=1}
+   if(pick.t<0)unst++;if(R.length&&pick.r<0)nor++;
+   place[si]={cells:p,t:pick.t,r:pick.r};
+   if(pick.t>=0){tLoad[pick.t]+=p.length;for(const x of p){tOcc[pick.t][x]=1;tDay[pick.t][(x/NP)|0]++}}
+   if(pick.r>=0)for(const x of p)rOcc[pick.r][x]=1;
+   for(let c2=0;c2<nC;c2++){const k=co[c*nC+c2];if(k>0&&c2!==c){const a=k/nsec[c];for(const x of p)W[c2][x]+=a}}
+   const self=.5*dem[c]/(nsec[c]*nsec[c]);for(const x of p){W[c][x]+=self;seats[x]+=s.es}}
+  return seat(place,unst,nor,rnd)}
+ function seat(place,unst,nor,rnd){
+  const enr=new Int32Array(secs.length),ros=secs.map(()=>[]);
+  const occs=ST.map(st=>{const o=new Uint8Array(NX);for(let x=0;x<NX;x++)if(st.bl[x])o[x]=2;return o}),gots=ST.map(()=>[]),scs=new Float64Array(ST.length);
+  const oen=new Int32Array(secs.length);
+  const fits=(k,si)=>{const s=secs[k],st=ST[si];if(!place[k].cells.length)return false;if(st.via.has(s.c))return s.cohort===st.cls;if(!s.cohort)return true;return mix&&oen[k]<C[s.c].size-s.res};
+  const take=(si,k)=>{if(secs[k].cohort&&!ST[si].via.has(secs[k].c))oen[k]++;enr[k]++;ros[k].push(si);gots[si].push(k);for(const x of place[k].cells)occs[si][x]=1};
+  const drop=(si,k)=>{if(secs[k].cohort&&!ST[si].via.has(secs[k].c))oen[k]--;enr[k]--;ros[k].splice(ros[k].indexOf(si),1);gots[si].splice(gots[si].indexOf(k),1);for(const x of place[k].cells)occs[si][x]=0};
+  function assign(si){const st=ST[si],occ=occs[si];for(const k of gots[si].slice())drop(si,k);
+   const mk=(c,w,el)=>({c,w,el,cand:secsOf[c].filter(k=>fits(k,si)&&enr[k]<C[c].size).map(k=>[k,enr[k]+rnd()*2]).sort((a,b)=>a[1]-b[1]).map(x=>x[0])});
+   const items=[...st.req.map(c=>mk(c,100,false)).sort((a,b)=>a.cand.length-b.cand.length),...st.el.map((c,k)=>mk(c,Math.max(1,10-k),true))];
+   const suf=new Float64Array(items.length+1);for(let i=items.length-1;i>=0;i--)suf[i]=suf[i+1]+items[i].w;
+   let best=-1,bestPick=[],nodes=0;const pick=[];
+   const dfs=(i,sc,ne)=>{if(++nodes>4000)return;if(sc+suf[i]<=best)return;
+    if(i===items.length){if(sc>best){best=sc;bestPick=pick.slice()}return}
+    const it=items[i];
+    if(!(it.el&&ne>=maxEl))for(const k of it.cand){const cl=place[k].cells;let ok=true;for(const x of cl)if(occ[x]){ok=false;break}if(!ok)continue;
+     for(const x of cl)occ[x]=1;let lok=true;for(const x of cl)if(!lunchOk(occ,(x/NP)|0)){lok=false;break}
+     if(lok){pick[i]=k;dfs(i+1,sc+it.w,ne+(it.el?1:0))}for(const x of cl)occ[x]=0}
+    pick[i]=-1;dfs(i+1,sc,ne)};
+   dfs(0,0,0);bestPick.forEach(k=>{if(k>=0)take(si,k)});scs[si]=Math.max(0,best);return items}
+  const want=si=>{const st=ST[si],g=new Set(gots[si].map(k=>secs[k].c));return{mr:st.req.filter(c=>!g.has(c)),ne:st.el.filter(c=>g.has(c)).length,me:st.el.filter(c=>!g.has(c))}};
+  const sOrd=ST.map((s,i)=>[i,-s.req.reduce((a,c)=>a+1/(nsec[c]||1),0)-rnd()*.5]).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
+  for(const si of sOrd)assign(si);
+  // Repair: free a seat by moving a classmate to another section of the same course, then re-solve this student
+  for(let pass=0;pass<2;pass++)for(const si of sOrd){const w=want(si);const short=w.mr.length||(w.ne<Math.min(maxEl,ST[si].el.length));if(!short)continue;
+   const tryC=[...w.mr,...(w.ne<maxEl?w.me:[])];let moved=false;
+   for(const c of tryC){for(const k of secsOf[c]){if(!fits(k,si)||enr[k]<C[c].size)continue;
+     for(const u of ros[k].slice()){const ou=occs[u];for(const x of place[k].cells)ou[x]=0;
+      const k2=secsOf[c].find(k2=>k2!==k&&fits(k2,u)&&enr[k2]<C[c].size&&place[k2].cells.every(x=>!ou[x]));
+      let ok=false;if(k2!==undefined){for(const x of place[k2].cells)ou[x]=1;ok=place[k2].cells.every(x=>lunchOk(ou,(x/NP)|0));for(const x of place[k2].cells)ou[x]=0}
+      for(const x of place[k].cells)ou[x]=1;
+      if(ok){drop(u,k);take(u,k2);moved=true;break}}
+     if(moved)break}if(moved)break}
+   if(moved)assign(si)}
+  let score=0,reqMet=0,elMet=0,under=0;const res=ST.map((st,si)=>{const w=want(si),per=gots[si].reduce((a,k)=>a+place[k].cells.length,0);
+   reqMet+=st.req.length-w.mr.length;elMet+=Math.min(w.ne,maxEl);if(minP&&per<minP)under++;score+=scs[si];
+   return{got:gots[si].slice(),mR:w.mr,elShort:Math.max(0,Math.min(maxEl,st.el.length)-w.ne),per}});
+  unst=place.filter(p=>p.cells.length&&p.t<0).length;nor=R.length?place.filter(p=>p.cells.length&&p.r<0).length:0;
+  score-=unst*300+nor*80+under*120;
+  return{place,ros,res,score,unst,nor,reqMet,elMet,under}}
+ const t0=Date.now();let best=null,n=0;
+ const done=b=>b.reqMet===reqTot&&b.elMet===elTot&&!b.unst&&!b.nor&&!b.under;
+ const rest=budget*400;
+ while(n<1||Date.now()-t0<rest){const a=attempt(1009+n*7919);n++;if(!best||a.score>best.score)best=a;
+  if(onP&&n%5===0)onP({n,t:(Date.now()-t0)/1000,budget,req:reqTot?best.reqMet/reqTot:1});if(done(best))break}
+ const mr=rng(77);
+ while(!done(best)&&Date.now()-t0<budget*1000){const a=mutate(best,mr);n++;if(a&&a.score>=best.score)best=a;
+  if(onP&&n%5===0)onP({n,t:(Date.now()-t0)/1000,budget,req:reqTot?best.reqMet/reqTot:1})}
+ const B=best;
+ const sections=secs.map((s,i)=>({code:C[s.c].code,name:C[s.c].name,subject:C[s.c].subject,num:s.num,cohort:s.cohort,cells:B.place[i].cells,teacher:B.place[i].t>=0?T[B.place[i].t].name:'',room:B.place[i].r>=0?R[B.place[i].r].name:'',cap:C[s.c].size,roster:B.ros[i]}));
+ const students=ST.map((s,i)=>({id:s.id,name:s.name,grade:s.grade,cohort:s.cls||s.lbl,cls:s.cls,secs:B.res[i].got,missReq:B.res[i].mR.map(c=>C[c].code),elShort:B.res[i].elShort,periods:B.res[i].per,blocked:[...s.bl].map((v,x)=>v?x:-1).filter(x=>x>=0)}));
+ const teachers=T.map((t,ti)=>({name:t.name,max:t.max,load:B.place.reduce((a,p)=>a+(p.t===ti?p.cells.length:0),0),blocked:[...t.bl].map((v,x)=>v?x:-1).filter(x=>x>=0)}));
+ sections.forEach(s=>{if(!s.teacher&&s.cells.length)iss('Staffing',`${s.code} section ${s.num} has no teacher: no qualified teacher was free at any time it could meet.`);if(R.length&&!s.room&&s.cells.length)iss('Rooms',`${s.code} section ${s.num} has no room: every suitable room was taken.`)});
+ students.forEach(s=>{if(s.missReq.length)iss('Students',`${s.name}${s.id?' ('+s.id+')':''} is missing ${s.missReq.join(', ')}.`);if(minP&&s.periods<minP)iss('Instructional time',`${s.name}${s.id?' ('+s.id+')':''} has ${s.periods} class periods a week, below the minimum of ${minP}.`)});
+ return{days,NP,nPer,lunch,minP,maxEl,settings:S,sections,students,teachers,rooms:R.map(r=>r.name),classes:[...CL.values()].map(k=>({name:k.name,courses:k.cs.map(c=>C[c].code),students:ST.map((s,i)=>s.cls===k.name?i:-1).filter(i=>i>=0)})),issues,stats:{attempts:n,secs:Math.round((Date.now()-t0)/100)/10,reqMet:B.reqMet,reqTot,elMet:B.elMet,elTot,unst:B.unst,nor:B.nor,under:B.under,full:students.filter(s=>!s.missReq.length).length},at:new Date().toLocaleString()}}
+</script>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY='schedgen-v1';
+const SETTINGS=[
+ ['days','School days','Comma-separated, e.g. Mon, Tue, Wed, Thu, Fri, or A, B for an A/B rotation.'],
+ ['periods','Class periods per day','The usual number of class periods.'],
+ ['short','Days with fewer periods','The last periods are dropped on these days, e.g. Fri 7. Separate several with commas.'],
+ ['minPeriods','Minimum class periods per student per week','Students below this are flagged.'],
+ ['mix','Other students can join a class\'s sections','yes: a student outside a class may take an open seat in that class\'s section. no: class sections are only for that class.'],
+ ['seconds','Search time (seconds)','How long to keep trying different arrangements. More time usually means fewer conflicts.']];
+const BELL=[['start','Period 1 starts','e.g. 8:00'],['classMin','Class period (minutes)',''],['passMin','Travel time between classes (minutes)',''],['hrAfter','Homeroom comes after period',''],['hrMin','Homeroom (minutes)',''],['hrPass','Travel time before and after homeroom (minutes)',''],['blockAfter','AIS and lunch come after period',''],['blockMin','AIS and lunch blocks (minutes each)','AIS is first, then lunch.']];
+const TABLES=[
+ {k:'courses',title:'Courses',help:'One row per course. "Periods / week" is how many times a section meets each week (a 6 gives a lab science an extra period). Leave Sections blank to size them from requests. "Only in periods" pins a course to certain periods, e.g. 1, 2. Subject groups courses for the subject schedules.',
+  cols:[['code','Code',6,['code','course code']],['name','Course name',14,['name','course name','title','course']],['subject','Subject',8,['subject','department','dept']],['freq','Periods / week',5,['periods / week','per week','frequency','meetings']],['size','Max size',5,['max size','size','capacity','cap']],['sections','Extra open sections (blank = auto)',7,['extra open sections','sections']],['rtype','Room type',7,['room type']],['fixed','Only in periods',6,['only in periods','only in','fixed']]]},
+ {k:'teachers',title:'Teachers and staff',help:'List the course codes each person can teach, separated by commas. Give each teacher their classroom: all of their classes meet there, so teachers stay in one room. Limits keep loads fair, and unavailable times cover duties and part-time schedules.',
+  cols:[['name','Name',12,['name','teacher']],['room','Classroom',7,['classroom','room']],['courses','Can teach (course codes)',18,['can teach','courses','codes']],['max','Max periods / week',6,['max periods / week','per week','max']],['maxDay','Max periods / day',6,['max periods / day','per day']],['blocked','Unavailable',10,['unavailable','blocked','not available']]]},
+ {k:'rooms',title:'Rooms',help:'Optional. Teachers\' classrooms are added automatically. List rooms here to set their capacity, or to give rooms a type (lab, gym, art) for courses taught by teachers who have no classroom of their own.',
+  cols:[['name','Room',8,['room','name']],['cap','Capacity',5,['capacity','cap','seats']],['type','Type',8,['type']]]},
+ {k:'classes',title:'Classes',help:'A class is a group of students who travel together, like 901 or 12:1:1 A. List the courses the whole class shares. Each class gets its own sections of those courses, so everyone in it has the same schedule. Put students in a class on the Students step.',
+  cols:[['name','Class',8,['class','name','official class','homeroom','cohort']],['courses','Shared courses',30,['shared courses','courses','codes']],['note','Notes',16,['notes','note']]]},
+ {k:'students',title:'Students and requests',help:'Put each student in a class to give them that class\'s shared courses. In "Own courses", add anything extra, or put a minus before a class course they don\'t take (e.g. -ALG1, GEO). Students without a class list all their courses there. Unavailable covers related services such as speech or counseling.',
+  cols:[['id','ID',5,['id','student id','osis']],['name','Name',12,['name','student']],['grade','Grade',4,['grade']],['cohort','Class',7,['class','cohort / class','cohort','official class','homeroom']],['required','Own courses (add, or -code to drop)',22,['own courses','course requests','courses','requests','required courses','required']],['blocked','Unavailable',9,['unavailable','blocked','services']]]}];
+const VIEWS=[['setup','Setup'],['courses','Courses'],['teachers','Teachers'],['rooms','Rooms'],['classes','Classes'],['students','Students'],['generate','Generate']];
+const blank=()=>({v3:true,v4:true,v5:true,classes:[],settings:{mix:'yes',days:'Mon, Tue, Wed, Thu, Fri',periods:'7',short:'Fri 6',minPeriods:'25',seconds:'10',start:'8:00',classMin:'45',passMin:'2',hrAfter:'2',hrMin:'5',hrPass:'2',blockAfter:'4',blockMin:'30'},courses:[],teachers:[],rooms:[],students:[],sample:false});
+let data,result=null,sub='master',sel={students:0,teachers:0,classes:0,subjects:0,master:'all'},filt={},onlyGaps=false,dl=null;
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.data){data=s.data;result=s.result||null}}catch(e){}
+if(data&&data.settings&&('electives' in data.settings||'lunch' in data.settings)){if(data.sample)data=sample();else{data.settings=Object.assign(blank().settings,{days:data.settings.days,periods:data.settings.periods,seconds:data.settings.seconds});data.students.forEach(s=>{if(s.electives){s.required=[s.required,s.electives].filter(Boolean).join(', ');delete s.electives}})}result=null}
+if(!data)data=sample();
+data.settings=Object.assign(blank().settings,data.settings);
+if(!data.v3){if(data.settings.hrPass==='1')data.settings.hrPass='2';data.v3=true;result=null}
+if(!data.v5){if(data.sample){data=sample()}else{data.classes=data.classes||[];data.v5=true}result=null}
+if(!data.v4){if(data.settings.periods==='8'&&data.settings.short==='Fri 7'){data.settings.periods='7';data.settings.short='Fri 6'}data.v4=true;result=null}
+let st;function save(){clearTimeout(st);st=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({data,result}))}catch(e){}},300)}
+
+function sample(){
+ const r=(a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296})(7);
+ const d=blank();d.sample=true;d.settings.seconds='8';
+ d.courses=[['ENG9','English 9','English',5,15],['ENG10','English 10','English',5,15],['SC-ELA','English 12:1:1','English',5,12],['ALG1','Algebra I','Math',5,15],['GEO','Geometry','Math',5,15],['SC-MATH','Math 12:1:1','Math',5,12],['LE','Living Environment','Science',6,15],['ES','Earth Science','Science',6,15],['GLOB9','Global History 9','Social studies',5,15],['GLOB10','Global History 10','Social studies',5,15],['PE','Physical Education','PE and health',3,25],['HLTH','Health','PE and health',2,20],['ART','Studio Art','Arts and electives',3,15],['CS','Computer Science','Arts and electives',3,15],['CAREER','Career Exploration','Arts and electives',2,20],['DEAFST','Deaf Studies','Arts and electives',3,15]].map(([code,name,subject,freq,size])=>({code,name,subject,freq:String(freq),size:String(size),sections:'',rtype:'',fixed:''}));
+ d.teachers=[['Ms. Alvarez','101','ENG9, ENG10',25,6],['Mr. Okafor','102','ENG9, ENG10, SC-ELA',25,6],['Ms. Chen','103','ALG1, GEO, SC-MATH',25,6],['Mr. Brooks','104','ALG1, GEO',25,6],['Dr. Patel','Lab A','LE, ES',25,6],['Ms. Nguyen','Lab B','LE, ES',25,6],['Mr. Haddad','105','GLOB9, GLOB10',25,6],['Ms. Romero','106','GLOB9, GLOB10, CAREER',25,6],['Coach Jensen','Gym','PE, HLTH',25,6],['Coach Rivera','Small gym','PE, HLTH',25,6],['Ms. Ito','Art studio','ART',20,5,'Mon1, Wed1'],['Mr. Dubois','Computer lab','CS, CAREER',25,6],['Ms. Walker','107','DEAFST, HLTH',20,5,'Fri']].map(([name,room,courses,max,maxDay,blocked=''])=>({name,room,courses,max:String(max),maxDay:String(maxDay),blocked}));
+ d.rooms=[['101',15],['102',15],['103',15],['104',15],['105',15],['106',15],['107',15],['Lab A',16],['Lab B',16],['Gym',30],['Small gym',20],['Art studio',16],['Computer lab',16]].map(([name,cap,type=''])=>({name,cap:String(cap),type}));
+ d.classes=[['901','ENG9, ALG1, LE, GLOB9, PE, HLTH'],['902','ENG9, ALG1, LE, GLOB9, PE, HLTH'],['903','ENG9, ALG1, LE, GLOB9, PE, HLTH'],['1001','ENG10, GEO, ES, GLOB10, PE, HLTH'],['1002','ENG10, GEO, ES, GLOB10, PE, HLTH'],['1003','ENG10, GEO, ES, GLOB10, PE, HLTH'],['12:1:1 A','SC-ELA, SC-MATH, PE, HLTH','Self-contained, grades 9 and 10']].map(([name,courses,note=''])=>({name,courses,note}));
+ const F=['Aaliyah','Ben','Carmen','Dev','Elena','Femi','Gabe','Hana','Isaac','Jada','Kofi','Luz','Malik','Nora','Omar','Priya','Quinn','Rosa','Sam','Tariq','Uma','Victor','Wen','Ximena','Yusuf','Zoe','Andre','Bella','Chris','Dani'],L='ABCDFGHJKLMNPRSTVW';
+ for(let i=0;i<80;i++){const sc=i>=72,g9=sc?i%2===0:i<36,cls=sc?'12:1:1 A':g9?'90'+(i%3+1):'100'+(i%3+1),ex=['ART','CS','CAREER','DEAFST'][(r()*4)|0];
+  let own=ex;if(sc)own=(g9?'LE, GLOB9, ':'ES, GLOB10, ')+ex;if(i===4)own='-ALG1, GEO, '+ex;
+  d.students.push({id:String(1001+i),name:F[i%F.length]+' '+L[(i*7)%L.length]+'.',grade:g9?'9':'10',cohort:cls,required:own,blocked:i%7===2?'Tue3, Thu3':''})}
+ return d}
+
+/* ---------- Build views ---------- */
+$('#nav').innerHTML=VIEWS.map(([k,l],i)=>`<a href="#${k}" data-v="${k}"${k==='generate'?' class="gen"':''}><b>${i+1}</b>${l}</a>`).join('');
+$('#tableViews').innerHTML=TABLES.map(t=>`<section class="view" id="v-${t.k}"><h2>${t.title}</h2><p class="help">${t.help}</p>${t.k==='courses'||t.k==='students'?'<p class="note sam" hidden>Sample school with made-up names. Replace it with your own data, or paste from a spreadsheet below.</p>':''}
+ <div class="bar"><button data-add="${t.k}">Add row</button><input type="search" data-f="${t.k}" placeholder="Filter rows" aria-label="Filter ${t.title}"><span class="n" id="count-${t.k}"></span></div>
+ <div class="scroll" id="tbl-${t.k}"></div>
+ <details><summary>Paste from Google Sheets or Excel</summary><p class="help">Copy the rows, header row included, and paste them here. Columns are matched by their headers: ${t.cols.map(c=>c[1]).join(', ')}.</p>
+ <textarea id="paste-${t.k}" aria-label="Pasted rows"></textarea><div class="bar"><button data-imp="${t.k}" data-mode="replace">Replace table</button><button data-imp="${t.k}" data-mode="add">Add to table</button><button data-copy="${t.k}">Copy table</button><span class="n" id="imp-${t.k}" role="status"></span></div></details></section>`).join('');
+$('#fields').innerHTML=SETTINGS.map(([k,l,h])=>`<label>${l}<input data-s="${k}" id="s-${k}"><small>${h}</small></label>`).join('');
+
+$('#bellFields').innerHTML=BELL.map(([k,l,h])=>`<label>${l}<input data-s="${k}" id="s-${k}"${k==='start'?'':' inputmode="numeric"'}>${h?`<small>${h}</small>`:''}</label>`).join('');
+const toMin=t=>{const m=String(t||'').match(/(\d{1,2})\s*:?\s*(\d{2})?/);return m?(+m[1])*60+(+(m[2]||0)):480};
+const hm=m=>{let h=Math.floor(m/60)%12||12;return h+':'+String(m%60).padStart(2,'0')};
+function bell(S,n){const g=k=>Math.max(0,parseInt(S[k])||0),cm=g('classMin')||45,pm=g('passMin'),ha=g('hrAfter'),hmn=g('hrMin'),hp=g('hrPass'),ba=g('blockAfter'),bm=g('blockMin');let t=toMin(S.start);const rows=[];
+ for(let p=1;p<=n;p++){rows.push({k:'p',p,s:t,e:t+cm});t+=cm;if(p===n)break;let mid=false;
+  if(p===ha&&hmn){t+=hp;rows.push({k:'hr',l:'Homeroom',s:t,e:t+hmn});t+=hmn+hp;mid=true}
+  if(p===ba&&bm){t+=mid?0:pm;rows.push({k:'ais',l:'AIS',s:t,e:t+bm});t+=bm+pm;rows.push({k:'lunch',l:'Lunch',s:t,e:t+bm});t+=bm+pm;mid=true}
+  if(!mid)t+=pm}
+ return rows}
+function dayCounts(S){const days=String(S.days||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean),NP=parseInt(S.periods)||8,n=days.map(()=>NP);
+ String(S.short||'').split(/[,;]+/).forEach(tok=>{const m=tok.match(/^\s*([A-Za-z]+)\s*:?\s*(\d+)\s*$/);if(m)days.forEach((d,i)=>{if(d.toLowerCase().startsWith(m[1].toLowerCase()))n[i]=Math.min(NP,+m[2])})});return{days,n}}
+function renderBell(){const S=data.settings,{days,n}=dayCounts(S),groups=[];
+ days.forEach((d,i)=>{const g=groups.find(g=>g.n===n[i]);g?g.d.push(d):groups.push({n:n[i],d:[d]})});
+ $('#bellPrev').innerHTML=groups.map(g=>{const rows=bell(S,g.n),end=rows.length?rows[rows.length-1].e:0;
+  return `<div><h4>${esc(g.d.length>2?g.d[0]+'–'+g.d[g.d.length-1]:g.d.join(' and '))} · ${g.n} periods</h4><ol>${rows.map(r=>`<li class="${r.k==='p'?'':'mid'}"><time>${hm(r.s)}–${hm(r.e)}</time><span>${r.k==='p'?'Period '+r.p:esc(r.l)}</span></li>`).join('')}</ol><p class="help">Day ends ${hm(end)}.</p></div>`}).join('')}
+function renderSettings(){[...SETTINGS,...BELL].forEach(([k])=>$('#s-'+k).value=data.settings[k]??'');renderBell();document.querySelectorAll('.sam').forEach(e=>e.hidden=!data.sample)}
+function renderTable(k){const t=TABLES.find(x=>x.k===k),q=(filt[k]||'').toLowerCase(),rows=data[k];
+ const body=rows.map((r,i)=>q&&!t.cols.some(c=>String(r[c[0]]??'').toLowerCase().includes(q))?'':`<tr>${t.cols.map(c=>`<td><input data-t="${k}" data-r="${i}" data-k="${c[0]}" value="${esc(r[c[0]])}" aria-label="${c[1]}, row ${i+1}" style="width:${c[2]}em"></td>`).join('')}<td><button class="x" data-del="${k}" data-r="${i}" aria-label="Delete row ${i+1}">×</button></td></tr>`).join('');
+ $('#tbl-'+k).innerHTML=`<table class="ed"><thead><tr>${t.cols.map(c=>`<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${body}</tbody></table>${rows.length?'':'<p class="help">No rows yet. Add a row or paste from a spreadsheet.</p>'}`;
+ $('#count-'+k).textContent=rows.length+(rows.length===1?' row':' rows')}
+function renderAll(){renderSettings();TABLES.forEach(t=>renderTable(t.k));renderResults()}
+
+function route(){const v=(location.hash||'#setup').slice(1);const ok=VIEWS.some(x=>x[0]===v)?v:'setup';
+ document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+ok));
+ document.querySelectorAll('#nav a').forEach(a=>a.dataset.v===ok?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))}
+addEventListener('hashchange',route);
+
+/* ---------- Paste parsing ---------- */
+function parseRows(txt){txt=txt.replace(/\r/g,'');if(txt.includes('\t'))return txt.split('\n').filter(l=>l.trim()).map(l=>l.split('\t'));
+ const rows=[];let row=[],f='',q=false;for(let i=0;i<txt.length;i++){const ch=txt[i];if(q){if(ch==='"'){if(txt[i+1]==='"'){f+='"';i++}else q=false}else f+=ch}else if(ch==='"')q=true;else if(ch===','){row.push(f);f=''}else if(ch==='\n'){row.push(f);if(row.some(x=>x.trim()))rows.push(row);row=[];f=''}else f+=ch}
+ row.push(f);if(row.some(x=>x.trim()))rows.push(row);return rows}
+function importRows(k,mode){const t=TABLES.find(x=>x.k===k),rows=parseRows($('#paste-'+k).value);if(!rows.length){$('#imp-'+k).textContent='Nothing to import yet.';return}
+ const head=rows[0].map(h=>h.trim().toLowerCase());let map=head.map(()=>null);const used=new Set();
+ head.forEach((h,i)=>{const c=t.cols.find(c=>!used.has(c[0])&&(c[1].toLowerCase()===h||c[3].includes(h)));if(c){map[i]=c[0];used.add(c[0])}});
+ head.forEach((h,i)=>{if(map[i]||!h)return;const c=t.cols.find(c=>!used.has(c[0])&&c[3].some(a=>h.includes(a)));if(c){map[i]=c[0];used.add(c[0])}});
+ let start=1;if(!map.some(Boolean)){map=t.cols.map(c=>c[0]);start=0}
+ const out=rows.slice(start).map(r=>{const o={};t.cols.forEach(c=>o[c[0]]='');r.forEach((v,i)=>{if(map[i])o[map[i]]=v.trim()});return o});
+ data[k]=mode==='replace'?out:data[k].concat(out);data.sample=false;save();renderTable(k);renderSettings();
+ $('#imp-'+k).textContent=`Imported ${out.length} rows${start?'':' (no header row found, so columns were read in order)'}.`}
+function tableText(k){const t=TABLES.find(x=>x.k===k);return[t.cols.map(c=>c[1]),...data[k].map(r=>t.cols.map(c=>String(r[c[0]]??'')))].map(r=>r.join('\t')).join('\n')}
+
+/* ---------- Events ---------- */
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.t){data[t.dataset.t][+t.dataset.r][t.dataset.k]=t.value;save();$('#count-'+t.dataset.t)}
+ else if(t.dataset.s){data.settings[t.dataset.s]=t.value;save();renderBell()}
+ else if(t.dataset.f){filt[t.dataset.f]=t.value;renderTable(t.dataset.f)}
+ else if(t.id==='sq'){sel.q=t.value;refocus=true;renderPeople()}});
+let clearArm=0,refocus=false;
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.add){const t=TABLES.find(x=>x.k===d.add),o={};t.cols.forEach(c=>o[c[0]]='');data[d.add].push(o);filt[d.add]='';const f=document.querySelector(`[data-f="${d.add}"]`);if(f)f.value='';save();renderTable(d.add);const ins=document.querySelectorAll(`#tbl-${d.add} tbody tr:last-child input`);if(ins[0])ins[0].focus()}
+ else if(d.del){data[d.del].splice(+d.r,1);save();renderTable(d.del)}
+ else if(d.imp)importRows(d.imp,d.mode);
+ else if(d.copy){try{await navigator.clipboard.writeText(tableText(d.copy));$('#imp-'+d.copy).textContent='Copied. Paste it into a spreadsheet.'}catch(err){$('#paste-'+d.copy).value=tableText(d.copy);$('#imp-'+d.copy).textContent='Copy was blocked, so the table is in the box above to copy by hand.'}}
+ else if(d.sub){sub=d.sub;sel.q='';renderResults()}
+ else if(d.pick){sel[d.kind]=+d.pick;renderPeople()}
+ else if(d.exp)exportCSV(d.exp);
+ else if(b.id==='bSample'){data=sample();result=null;save();renderAll();msg('Sample school loaded.')}
+ else if(b.id==='bClear'){if(Date.now()-clearArm<4000){data=blank();result=null;save();renderAll();msg('Cleared. Every table is empty.');clearArm=0}else{clearArm=Date.now();msg('Press "Start blank" again to erase everything.')}}
+ else if(b.id==='bOpenBtn')$('#bOpen').click();
+ else if(b.id==='bSave'){const ok=await saveFile('schedule-data.json',JSON.stringify({data},null,1),'application/json');msg(ok?'Saved.':'Saving files isn\'t available here.')}
+ else if(b.id==='bRun')run();
+ else if(b.id==='gaps'){onlyGaps=!onlyGaps;renderPeople()}});
+document.addEventListener('change',e=>{if(e.target.id==='mf'){sel.master=e.target.value;renderMaster()}});
+$('#bOpen').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());const d=j.data||j;if(!d.settings)throw 0;data=Object.assign(blank(),d);result=null;save();renderAll();msg('Opened '+f.name+'.')}catch(err){msg('That file isn\'t a schedule data file.')}e.target.value=''});
+function msg(t){$('#setupMsg').textContent=t}
+async function saveFile(name,text,type){if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);return true}
+ if(dl){try{await dl.save({filename:name,data:new Blob([text],{type})});return true}catch(e){return false}}
+ try{await navigator.clipboard.writeText(text);alertMsg('Downloads aren\'t available here, so the file contents were copied to your clipboard instead.');return true}catch(e){return false}}
+function alertMsg(t){const m=$('#runMsg');if(m)m.textContent=t;msg(t)}
+if(window.claude&&claude.use)claude.use('downloads').then(x=>{dl=x}).catch(()=>{});
+
+/* ---------- Run ---------- */
+let worker=null;
+function run(){const btn=$('#bRun');if(worker){worker.terminate();worker=null;btn.textContent='Generate schedules';$('#runMsg').textContent='Stopped.';$('#prog').hidden=true;return}
+ if(!data.students.length||!data.courses.length){$('#runMsg').textContent='Add courses and students first.';return}
+ const bar=$('#prog'),fill=bar.firstElementChild;bar.hidden=false;fill.style.width='0';btn.textContent='Stop';
+ const done=r=>{result=r;worker=null;btn.textContent='Generate again';bar.hidden=true;$('#runMsg').textContent=`Finished: ${r.stats.attempts} arrangements tried in ${r.stats.secs} s.`;save();sel={students:0,teachers:0,classes:0,subjects:0,master:'all'};renderResults()};
+ try{const src=solve.toString()+';self.onmessage=e=>{const r=solve(e.data,p=>self.postMessage({p}));self.postMessage({r})}';
+  worker=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+  worker.onmessage=e=>{if(e.data.p){const p=e.data.p;fill.style.width=Math.min(100,p.t/p.budget*100)+'%';$('#runMsg').textContent=`Tried ${p.n} arrangements. Best so far places ${Math.round(p.req*100)}% of course requests.`}else done(e.data.r)};
+  worker.onerror=()=>{worker=null;fallback()};worker.postMessage(JSON.parse(JSON.stringify(data)))}
+ catch(err){fallback()}
+ function fallback(){$('#runMsg').textContent='Working…';setTimeout(()=>{const d=JSON.parse(JSON.stringify(data));d.settings.seconds=Math.min(4,+d.settings.seconds||4);done(solve(d))},30)}}
+
+/* ---------- Results ---------- */
+const meets=(cells,R)=>{const by={};cells.forEach(x=>{const p=x%R.NP;(by[p]=by[p]||[]).push(Math.floor(x/R.NP))});
+ return Object.keys(by).sort((a,b)=>a-b).map(p=>`P${+p+1} ${by[p].length===R.days.length?'every day':by[p].map(d=>R.days[d]).join(', ')}`).join('; ')};
+function grid(R,cellHTML){const S=R.settings||data.settings,nPer=R.nPer||R.days.map(()=>R.NP),ND=R.days.length;
+ return `<div class="scroll"><table class="grid"><thead><tr><th>Period</th>${R.days.map(d=>`<th>${esc(d)}</th>`).join('')}</tr></thead><tbody>${bell(S,R.NP).map(r=>r.k!=='p'?`<tr class="mid"><th>${esc(r.l)}<small>${hm(r.s)}–${hm(r.e)}</small></th><td colspan="${ND}">${esc(r.l)}</td></tr>`:`<tr><th>P${r.p}<small>${hm(r.s)}–${hm(r.e)}</small></th>${R.days.map((_,d)=>r.p>nPer[d]?'<td class="no"><span class="blk">No period</span></td>':`<td>${cellHTML(d*R.NP+r.p-1)||''}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
+const chip=(s,extra)=>`<span class="chip${!s.teacher||!s.room&&result.rooms.length?' warn':''}"><b>${esc(s.code)}-${s.num}</b> ${esc(extra)}</span>`;
+function renderResults(){const el=$('#results');if(!result){el.innerHTML='<p class="help">No schedules yet. Press <b>Generate schedules</b> to solve the puzzle with your current data.</p>';return}
+ const R=result,s=R.stats,pct=s.reqTot?Math.round(s.reqMet/s.reqTot*100):100;
+ el.innerHTML=`<p class="help">Generated ${esc(R.at)}. If you change the data, generate again.</p>
+ <h3 class="head">${pct}% of course requests placed</h3>
+ <div class="tiles">
+  <div><b class="${s.full<R.students.length?'bad':''}">${s.full} / ${R.students.length}</b><span>students have every course they need</span></div>
+  <div><b>${R.sections.length}</b><span>sections built${s.unst?`, <span class="flag">${s.unst} without a teacher</span>`:''}${s.nor?`, <span class="flag">${s.nor} without a room</span>`:''}</span></div>
+  <div><b class="${s.under?'bad':''}">${s.under}</b><span>students below ${R.minP} periods a week</span></div>
+  <div><b class="${R.issues.length?'bad':''}">${R.issues.length}</b><span>problems to review</span></div>
+ </div>
+ <div class="bar"><span class="n">Download (CSV):</span><button data-exp="master">Master schedule</button><button data-exp="teachers">Teacher schedules</button><button data-exp="classes">Class schedules</button><button data-exp="subjects">Subject schedules</button><button data-exp="students">Student schedules</button><button data-exp="rosters">Rosters</button></div>
+ <div class="subnav" role="group" aria-label="Result views">${[['master','Master schedule'],['teachers','Teachers'],['classes','Classes'],['subjects','Subjects'],['students','Students'],['problems',`Problems (${R.issues.length})`]].map(([k,l])=>`<button data-sub="${k}" aria-pressed="${sub===k}">${l}</button>`).join('')}</div>
+ <div id="sv"></div>`;
+ if(sub==='master')renderMaster();else if(sub==='problems')renderProblems();else renderPeople()}
+function renderMaster(){const R=result,f=sel.master;let secs=R.sections.map((s,i)=>({...s,i}));
+ const [kind,val]=f.split('|');if(kind==='t')secs=secs.filter(s=>s.teacher===val);if(kind==='r')secs=secs.filter(s=>s.room===val);if(kind==='c')secs=secs.filter(s=>s.code===val);
+ const opt=(v,l)=>`<option value="${esc(v)}"${f===v?' selected':''}>${esc(l)}</option>`;if(kind==='k')secs=secs.filter(s=>s.cohort===val);
+ const codes=[...new Set(R.sections.map(s=>s.code))];
+ $('#sv').innerHTML=`<div class="bar"><label for="mf"><b>Show</b></label><select id="mf">${opt('all','All sections')}<optgroup label="Teacher">${R.teachers.map(t=>opt('t|'+t.name,t.name)).join('')}</optgroup>${R.rooms.length?`<optgroup label="Room">${R.rooms.map(r=>opt('r|'+r,r)).join('')}</optgroup>`:''}${(R.classes||[]).length?`<optgroup label="Class">${R.classes.map(k=>opt('k|'+k.name,k.name)).join('')}</optgroup>`:''}<optgroup label="Course">${codes.map(c=>opt('c|'+c,c)).join('')}</optgroup></select></div>
+ ${grid(R,x=>secs.filter(s=>s.cells.includes(x)).map(s=>chip(s,`${s.teacher?s.teacher.split(' ').pop():'no teacher'} · ${s.room||(R.rooms.length?'no room':'')} · ${s.roster.length}`)).join(''))}
+ <h3 style="font-size:22px;margin:28px 0 10px">Sections</h3>
+ <table class="list stack" style="width:100%"><thead><tr><th>Course</th><th>Section</th><th>Class</th><th>Teacher</th><th>Room</th><th>Meets</th><th>Enrolled</th></tr></thead><tbody>${secs.map(s=>`<tr><td><b>${esc(s.code)}</b> ${esc(s.name)}</td><td>${s.num}</td><td>${s.cohort?esc(s.cohort):'Open'}</td><td>${s.teacher?esc(s.teacher):'<span class="flag">None</span>'}</td><td>${s.room?esc(s.room):R.rooms.length?'<span class="flag">None</span>':''}</td><td>${esc(meets(s.cells,R))}</td><td>${s.roster.length} / ${s.cap}</td></tr>`).join('')}</tbody></table>`}
+function items(kind){const R=result;
+ if(kind==='students')return R.students.map((p,i)=>({i,name:p.name,find:p.name+' '+p.id+' '+p.cohort,flag:p.missReq.length?`<span class="flag">missing ${p.missReq.length}</span>`:`<span class="n">${esc(p.cohort)}</span>`,gap:p.missReq.length||(R.minP&&p.periods<R.minP)}));
+ if(kind==='teachers')return R.teachers.map((p,i)=>({i,name:p.name,find:p.name,flag:`<span class="n">${p.load}/${p.max}</span>`}));
+ if(kind==='classes')return(R.classes||[]).map((p,i)=>({i,name:p.name,find:p.name,flag:`<span class="n">${p.students.length} students</span>`}));
+ return subjects().map((p,i)=>({i,name:p,find:p,flag:`<span class="n">${R.sections.filter(s=>(s.subject||'Other')===p).length} sections</span>`}))}
+const subjects=()=>[...new Set(result.sections.map(s=>s.subject||'Other'))].sort();
+function detail(kind,i){const R=result,cm=parseInt((R.settings||{}).classMin)||45;
+ if(kind==='students'){const p=R.students[i],mine=p.secs.map(k=>R.sections[k]);
+  return `<h3>${esc(p.name)}</h3><div class="meta">${p.id?'ID '+esc(p.id)+' · ':''}${p.grade?'Grade '+esc(p.grade)+' · ':''}${p.cohort?'Class '+esc(p.cohort)+' · ':''}${p.periods} class periods a week (${p.periods*cm} minutes)</div>
+  ${p.missReq.length?`<div class="miss">Couldn't fit: <b>${esc(p.missReq.join(', '))}</b>.</div>`:''}
+  ${grid(R,x=>{const s=mine.find(s=>s.cells.includes(x));if(s)return chip(s,`${s.name} · ${s.teacher||'no teacher'}${s.room?' · '+s.room:''}`);return p.blocked.includes(x)?'<span class="blk">Unavailable</span>':''})}`}
+ if(kind==='teachers'){const p=R.teachers[i],mine=R.sections.filter(s=>s.teacher===p.name),rooms=[...new Set(mine.map(s=>s.room).filter(Boolean))];
+  return `<h3>${esc(p.name)}</h3><div class="meta">${rooms.length?'Room '+esc(rooms.join(', '))+' · ':''}${p.load} of ${p.max} teaching periods a week · ${mine.length} sections</div>
+  ${grid(R,x=>{const s=mine.find(s=>s.cells.includes(x));if(s)return chip(s,`${s.name}${s.cohort?' · class '+s.cohort:''} · ${s.roster.length} students`);return p.blocked.includes(x)?'<span class="blk">Unavailable</span>':''})}`}
+ if(kind==='classes'){const k=R.classes[i],mine=R.sections.filter(s=>s.cohort===k.name),set=new Set(mine.map(s=>R.sections.indexOf(s)));
+  const diff=k.students.map(si=>{const st=R.students[si],extra=st.secs.filter(x=>!set.has(x)).map(x=>R.sections[x].code+'-'+R.sections[x].num),drop=mine.filter(s=>!s.roster.includes(si)).map(s=>s.code);return{st,extra,drop}}).filter(d=>d.extra.length||d.drop.length);
+  return `<h3>Class ${esc(k.name)}</h3><div class="meta">${k.students.length} students · shared courses ${esc(k.courses.join(', '))} · ${k.students.length-diff.filter(d=>d.drop.length).length} follow every shared class</div>
+  ${grid(R,x=>mine.filter(s=>s.cells.includes(x)).map(s=>chip(s,`${s.name} · ${s.teacher||'no teacher'}${s.room?' · '+s.room:''}`)).join(''))}
+  <h4 class="sh4">Students with their own courses or changes</h4>${diff.length?`<table class="list stack"><thead><tr><th>Student</th><th>Also takes</th><th>Not with the class for</th></tr></thead><tbody>${diff.map(d=>`<tr><td>${esc(d.st.name)}</td><td>${esc(d.extra.join(', '))}</td><td>${esc(d.drop.join(', '))}</td></tr>`).join('')}</tbody></table>`:'<p class="help">Everyone in this class has exactly the class schedule.</p>'}`}
+ const sub_=subjects()[i],mine=R.sections.filter(s=>(s.subject||'Other')===sub_);
+ return `<h3>${esc(sub_)}</h3><div class="meta">${mine.length} sections · ${new Set(mine.map(s=>s.teacher).filter(Boolean)).size} teachers</div>
+  ${grid(R,x=>mine.filter(s=>s.cells.includes(x)).map(s=>chip(s,`${s.teacher?s.teacher.split(' ').pop():'no teacher'}${s.room?' · '+s.room:''}${s.cohort?' · '+s.cohort:''}`)).join(''))}`}
+function renderPeople(){const kind=sub,all=items(kind),q=(sel.q||'').toLowerCase();
+ let rows=all.filter(p=>!q||p.find.toLowerCase().includes(q));if(kind==='students'&&onlyGaps)rows=rows.filter(p=>p.gap);
+ const cur=all[sel[kind]||0]?(sel[kind]||0):(all[0]?0:-1);
+ const ph={students:'students',teachers:'teachers',classes:'classes',subjects:'subjects'}[kind];
+ $('#sv').innerHTML=`<div class="two"><div><div class="bar"><input type="search" id="sq" value="${esc(sel.q||'')}" placeholder="Search ${ph}" aria-label="Search">${kind==='students'?`<button id="gaps" aria-pressed="${onlyGaps}">${onlyGaps?'Show everyone':'Only students with gaps'}</button>`:''}</div>
+ <div class="plist">${rows.map(p=>`<button data-kind="${kind}" data-pick="${p.i}" aria-pressed="${p.i===cur}"><span>${esc(p.name)}</span>${p.flag}</button>`).join('')||`<p class="help">${all.length?'No matches.':kind==='classes'?'No classes yet. Add them on the Classes step.':'Nothing here.'}</p>`}</div></div><div class="pd">${cur>=0?detail(kind,cur):''}</div></div>`;
+ if(refocus){const s=$('#sq');s.focus();s.setSelectionRange(s.value.length,s.value.length);refocus=false}}
+function renderProblems(){const R=result;if(!R.issues.length){$('#sv').innerHTML='<p class="head" style="font-size:24px">No problems. Every course request and rule was met.</p>';return}
+ const by={};R.issues.forEach(i=>(by[i.k]=by[i.k]||[]).push(i.t));
+ const tips={Students:'Try a longer search, add an open section of the missing course (Extra open sections on the Courses step), or free a teacher at another period.',Staffing:'Add the course code to another teacher, or raise a teacher\'s weekly or daily limit.',Rooms:'Add rooms, or check that room types on courses match the room list.',Data:'Fix the codes so they match the Courses table exactly.','Instructional time':'Add electives or required courses for these students, or check the minimum setting.'};
+ $('#sv').innerHTML=`<div class="issues">${Object.keys(by).map(k=>`<h3>${esc(k)} (${by[k].length})</h3><p class="help">${tips[k]||''}</p><ul>${by[k].map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`).join('')}</div>`}
+
+function csv(rows){return rows.map(r=>r.map(v=>{v=String(v??'');return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n')}
+async function exportCSV(k){const R=result;if(!R)return;let rows,name;
+ if(k==='master'){name='master-schedule.csv';rows=[['Course','Course name','Subject','Section','Class','Teacher','Room','Meets','Enrolled','Max']].concat(R.sections.map(s=>[s.code,s.name,s.subject,s.num,s.cohort,s.teacher,s.room,meets(s.cells,R),s.roster.length,s.cap]))}
+ else if(k==='students'){name='student-schedules.csv';rows=[['Student ID','Student','Grade','Course','Course name','Section','Teacher','Room','Meets']];R.students.forEach(st=>{st.secs.map(i=>R.sections[i]).forEach(s=>rows.push([st.id,st.name,st.grade,s.code,s.name,s.num,s.teacher,s.room,meets(s.cells,R)]));st.missReq.forEach(c=>rows.push([st.id,st.name,st.grade,c,'NOT PLACED','','','','']))})}
+ else if(k==='teachers'){name='teacher-schedules.csv';rows=[['Teacher','Room','Course','Course name','Section','Class','Meets','Enrolled']];R.teachers.forEach(t=>R.sections.filter(s=>s.teacher===t.name).forEach(s=>rows.push([t.name,s.room,s.code,s.name,s.num,s.cohort,meets(s.cells,R),s.roster.length])))}
+ else if(k==='classes'){name='class-schedules.csv';rows=[['Class','Course','Course name','Section','Teacher','Room','Meets','Students']];(R.classes||[]).forEach(c=>R.sections.filter(s=>s.cohort===c.name).forEach(s=>rows.push([c.name,s.code,s.name,s.num,s.teacher,s.room,meets(s.cells,R),s.roster.length])))}
+ else if(k==='subjects'){name='subject-schedules.csv';rows=[['Subject','Course','Course name','Section','Class','Teacher','Room','Meets','Enrolled']];subjects().forEach(sj=>R.sections.filter(s=>(s.subject||'Other')===sj).forEach(s=>rows.push([sj,s.code,s.name,s.num,s.cohort,s.teacher,s.room,meets(s.cells,R),s.roster.length])))}
+ else{name='class-rosters.csv';rows=[['Course','Section','Teacher','Room','Meets','Student ID','Student','Grade']];R.sections.forEach(s=>s.roster.forEach(i=>{const st=R.students[i];rows.push([s.code,s.num,s.teacher,s.room,meets(s.cells,R),st.id,st.name,st.grade])}))}
+ const ok=await saveFile(name,csv(rows),'text/csv');if(!ok)$('#runMsg').textContent='Saving files isn\'t available here.'}
+
+route();renderAll();
+}
+</script>
+</body>
+</html>
